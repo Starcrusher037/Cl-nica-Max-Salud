@@ -1,5 +1,4 @@
 
-
 --PACKAGE  
 CREATE OR REPLACE PACKAGE pkg_multa_moroso IS
     --declaracion de variables globales y funcion para obtencion de descuento.
@@ -104,6 +103,16 @@ END sp_insertar_morosos;
 END pkg_multa_moroso;
 /
 
+--CREACION DE TRIGGER PARA CONTROLAR POSIBLE ERROR EN CALCULO DE MULTA
+CREATE OR REPLACE TRIGGER trg_validar_multa
+BEFORE INSERT ON pago_moroso
+FOR EACH ROW
+BEGIN
+    IF :NEW.monto_multa < 0 THEN
+        RAISE_APPLICATION_ERROR(-20001, 'La multa no puede ser negativa');
+    END IF;
+END;
+/
 
 
 --FUNCION ALMACENADA PARA OBTENER LA ESPECIALIDAD DE LA ATENCION 
@@ -196,7 +205,7 @@ CREATE OR REPLACE PROCEDURE sp_generar_pago_moroso
     
            FETCH c_pacientes INTO v_reg_pac;
            EXIT WHEN c_pacientes%NOTFOUND;
-                        
+         BEGIN               
             v_monto_multa := 0;
             v_nom_completo := v_reg_pac.pnombre||' '||v_reg_pac.snombre||' '||v_reg_pac.apaterno||' '||v_reg_pac.amaterno;
             v_dias_moro := (v_reg_pac.fecha_pago - v_reg_pac.fecha_venc_pago);
@@ -240,6 +249,11 @@ CREATE OR REPLACE PROCEDURE sp_generar_pago_moroso
            pkg_multa_moroso.sp_insertar_morosos(v_reg_pac.pac_run,v_reg_pac.dv_run,v_nom_completo,v_reg_pac.ate_id, v_reg_pac.fecha_venc_pago,v_reg_pac.fecha_pago,
                         v_dias_moro,v_especialidad,v_reg_pac.costo,pkg_multa_moroso.g_valor_multa,v_observaciones);
            
+            EXCEPTION
+      WHEN OTHERS THEN
+         DBMS_OUTPUT.PUT_LINE('Error procesando ATE_ID ' || v_reg_pac.ate_id ||' - ' || SQLERRM);
+   
+   END;
         END LOOP;
             
                 COMMIT;
